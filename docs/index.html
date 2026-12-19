@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Simulate 2D physics in Ruby | box2d-ruby</title>
+  <meta name="description" content="Idiomatic, memory-safe Ruby bindings for Box2D v3.">
+  <link rel="icon" href="./gem.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header>
+  <nav aria-label="Project">
+    <a class="brand" href="./"><img src="./gem.svg" width="36" height="36" alt="">box2d-ruby</a>
+    <a href="./reference/">Reference Guide</a><a href="https://github.com/ydah/box2d-ruby">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main>
+  <div class="intro">
+    <h1>Simulate 2D physics in Ruby</h1>
+    <p>Idiomatic, memory-safe Ruby bindings for Box2D v3.</p>
+    <div class="actions">
+      <a class="primary" href="#start">Get started <span aria-hidden="true">→</span></a>
+      <a href="./reference/">Reference Guide</a>
+    </div>
+  </div>
+  <div class="start" id="start">
+    <section>
+      <h2>Quick start</h2>
+      <p>Install from RubyGems with Ruby ≥ 3.2.0.</p>
+      <pre><code>gem install box2d-ruby</code></pre>
+      <a href="https://github.com/ydah/box2d-ruby#installation">Installation on GitHub</a>
+      <a href="https://rubygems.org/gems/box2d-ruby">Releases on RubyGems</a>
+    </section>
+    <section class="example">
+      <h2>Example <small>Ruby</small></h2>
+      <pre tabindex="0"><code>require "box2d"
+
+world = Box2D::World.new(gravity: [0, -9.8]) do |configuration|
+  configuration.substeps = 4
+end
+
+world.create_body(type: :static, position: [0, -10]) do |body|
+  body.box(50, 10)
+end
+
+ball = world.create_body(
+  type: :dynamic,
+  position: [0, 4],
+  user_data: {kind: :ball}
+) do |body|
+  body.circle(
+    radius: 0.5,
+    density: 1.0,
+    friction: 0.3,
+    restitution: 0.6
+  )
+  body.bullet = true
+end
+
+60.times { world.step(1.0 / 60) }
+
+p ball.position
+ball.linear_velocity = [3, 0]
+ball.apply_impulse([0, 5])
+
+world.destroy</code></pre>
+      <a href="https://github.com/ydah/box2d-ruby#quick-start">View example on main <span aria-hidden="true">↗</span></a>
+    </section>
+  </div>
+</main>
+<footer>
+  <a href="https://rubygems.org/gems/box2d-ruby">RubyGems</a>
+  <a href="https://github.com/ydah/box2d-ruby#readme">README</a>
+  <a href="https://github.com/ydah/box2d-ruby/issues">Issues</a>
+</footer>
+</body>
+</html>

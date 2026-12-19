@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reference Guide | box2d-ruby</title>
+  <meta name="description" content="Idiomatic, memory-safe Ruby bindings for Box2D v3.">
+  <link rel="icon" href="../gem.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header>
+  <nav aria-label="Project">
+    <a class="brand" href="../"><img src="../gem.svg" width="36" height="36" alt="">box2d-ruby</a>
+    <a href="https://github.com/ydah/box2d-ruby">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main class="manual">
+  <aside><details open><summary>On this page</summary>
+<a href="#api-stability">API stability</a>
+<a href="#units-and-coordinates">Units and coordinates</a>
+<a href="#quick-start">Quick start</a>
+<a href="#fixed-timestep">Fixed timestep</a>
+<a href="#shapes">Shapes</a>
+<a href="#events">Events</a>
+<a href="#queries">Queries</a>
+<a href="#joints">Joints</a>
+<a href="#debug-drawing">Debug drawing</a>
+<a href="#verification">Verification</a>
+<a href="#ownership-and-destruction">Ownership and destruction</a>
+<a href="#native-api">Native API</a>
+</details></aside>
+  <article>
+    <h1>Reference Guide</h1>
+    <p>Examples and options from the <a href="https://github.com/ydah/box2d-ruby#readme">box2d-ruby README on main</a>. Check the <a href="https://rubygems.org/gems/box2d-ruby">published version</a> for release availability.</p>
+<h2 id="api-stability">API stability</h2>
+<p>Version 1.0 freezes the documented Ruby API. Releases in the 1.x series follow
+semantic versioning: existing public methods and their documented behavior will
+remain compatible, and breaking changes require a new major version. The
+generated <code>Box2D::Native</code> layer mirrors the vendored Box2D headers exactly and
+is regenerated when that native dependency is intentionally upgraded.</p>
+<h2 id="units-and-coordinates">Units and coordinates</h2>
+<p>Box2D uses SI units: meters, kilograms, seconds, and radians. It has no built-in
+pixel scale and this binding uses a y-up coordinate system.</p>
+<p>Do not pass screen pixels directly to physics APIs. A common game scale is
+32–64 pixels per meter:</p>
+<pre><code class="language-ruby">scale = Box2D::PixelScale.new(64)
+physics_position = scale.vector_to_meters([320, 128])
+screen_position = scale.vector_to_pixels(physics_position)
+</code></pre>
+<h2 id="quick-start">Quick start</h2>
+<pre><code class="language-ruby">require &quot;box2d&quot;
+
+world = Box2D::World.new(gravity: [0, -9.8]) do |configuration|
+  configuration.substeps = 4
+end
+
+world.create_body(type: :static, position: [0, -10]) do |body|
+  body.box(50, 10)
+end
+
+ball = world.create_body(
+  type: :dynamic,
+  position: [0, 4],
+  user_data: {kind: :ball}
+) do |body|
+  body.circle(
+    radius: 0.5,
+    density: 1.0,
+    friction: 0.3,
+    restitution: 0.6
+  )
+  body.bullet = true
+end
+
+60.times { world.step(1.0 / 60) }
+
+p ball.position
+ball.linear_velocity = [3, 0]
+ball.apply_impulse([0, 5])
+
+world.destroy
+</code></pre>
+<p><code>World#step</code> releases Ruby's GVL while Box2D is solving. Accessing the same
+world from another Ruby thread during a step is rejected with
+<code>Box2D::ReentrantStepError</code>.</p>
+<h2 id="fixed-timestep">Fixed timestep</h2>
+<p><code>FixedStepper</code> implements an accumulator with a substep cap:</p>
+<pre><code class="language-ruby">stepper = Box2D::FixedStepper.new(hz: 60, max_substeps: 5)
+
+app.run do |delta_time|
+  alpha = stepper.advance(delta_time) { |step| world.step(step) }
+  render(alpha)
+end
+</code></pre>
+<p><code>advance</code> returns interpolation alpha in <code>[0, 1)</code>. Excess accumulated time is
+discarded at <code>max_substeps</code> to prevent a spiral of death.</p>
+<h2 id="shapes">Shapes</h2>
+<p>A body block is a shape builder:</p>
+<pre><code class="language-ruby">body = world.create_body(type: :dynamic, position: [0, 3]) do |builder|
+  builder.box(half_width, half_height, center: [0, 0], angle: 0)
+  builder.circle(radius: 0.5, center: [0, 0])
+  builder.capsule([-1, 0], [1, 0], radius: 0.25)
+  builder.polygon([[0, 0], [1, 0], [0, 1]])
+  builder.segment([-1, 0], [1, 0])
+end
+</code></pre>
+<p>Every shape builder accepts:</p>
+<ul>
+<li><code>density</code>, <code>friction</code>, <code>restitution</code>, and <code>rolling_resistance</code></li>
+<li><code>sensor: true</code></li>
+<li><code>filter: {category:, mask:, group:}</code></li>
+<li><code>sensor_events</code>, <code>contact_events</code>, and <code>hit_events</code></li>
+<li>Ruby-owned <code>user_data</code></li>
+</ul>
+<p>Chains are separate native objects:</p>
+<pre><code class="language-ruby">chain = ground.chain(
+  [[-4, 0], [-2, 1], [2, 1], [4, 0]],
+  loop: false,
+  friction: 0.8
+)
+</code></pre>
+<p>Box2D chains require at least four vertices.</p>
+<h2 id="events">Events</h2>
+<p>Contact and sensor event buffers are transient in Box2D. <code>World#step</code> copies
+them into immutable Ruby values before returning:</p>
+<pre><code class="language-ruby">world.step(1.0 / 60)
+
+world.events.begin_contacts.each do |contact|
+  a = contact.shape_a.body.user_data
+  b = contact.shape_b.body.user_data
+  p [a, b, contact.manifold]
+end
+
+world.events.end_contacts.each { |contact| p contact }
+world.events.hits.each { |hit| p hit.approach_speed }
+world.events.sensor_begins.each { |event| p [event.sensor, event.visitor] }
+world.events.sensor_ends.each { |event| p [event.sensor, event.visitor] }
+</code></pre>
+<h2 id="queries">Queries</h2>
+<pre><code class="language-ruby">hit = world.raycast([0, 10], [0, -10])
+if hit
+  p [hit.shape, hit.point, hit.normal, hit.fraction]
+end
+
+world.overlap_aabb([-2, -2], [2, 2]) do |shape|
+  p shape
+end
+
+world.overlap_circle([0, 1], radius: 0.5) { |shape| p shape }
+world.overlap_capsule([-1, 0], [1, 0], radius: 0.25) { |shape| p shape }
+world.overlap_polygon(
+  [[-1, -1], [1, -1], [1, 1], [-1, 1]],
+  position: [4, 0],
+  angle: Math::PI / 4
+) { |shape| p shape }
+</code></pre>
+<p>All query methods accept <code>filter: {category:, mask:}</code>. Without a block, overlap
+queries return an <code>Enumerator</code>. Returning <code>false</code> from the block stops the
+query.</p>
+<h2 id="joints">Joints</h2>
+<p>The high-level API supports revolute, prismatic, distance, mouse, and weld
+joints:</p>
+<pre><code class="language-ruby">joint = world.create_revolute_joint(
+  body_a: arm,
+  body_b: hand,
+  anchor: [1, 2],
+  limits: (-0.5..0.5),
+  motor: {speed: 2.0, max_torque: 10.0}
+)
+
+joint.motor_speed = -2.0
+joint.destroy
+</code></pre>
+<p>Equivalent constructors are:</p>
+<ul>
+<li><code>create_prismatic_joint</code></li>
+<li><code>create_distance_joint</code></li>
+<li><code>create_mouse_joint</code></li>
+<li><code>create_weld_joint</code></li>
+</ul>
+<p>All anchors supplied to constructors are world coordinates and are converted to
+body-local coordinates internally.</p>
+<h2 id="debug-drawing">Debug drawing</h2>
+<p>Debug drawing converts native callbacks into arrays suitable for Ruby pattern
+matching:</p>
+<pre><code class="language-ruby">world.debug_draw(flags: [:shapes, :joints, :aabbs]) do |command|
+  case command
+  in [:polygon, points, color]
+    draw_outline(points, color)
+  in [:solid_circle, transform, radius, color]
+    draw_circle(transform[:position], radius, color)
+  in [:segment, point1, point2, color]
+    draw_line(point1, point2, color)
+  else
+    # Other commands include solid_polygon, solid_capsule, transform,
+    # point, circle, and string.
+  end
+end
+</code></pre>
+<p>The owning world retains every <code>FFI::Function</code> used by the draw session, so GC
+cannot collect a callback while native code is using it.</p>
+<p>Runnable line-renderer examples are included for both supported rendering
+styles:</p>
+<pre><code class="language-sh">gem install rugl glfw
+ruby examples/rugl_debug_draw.rb
+
+gem install stagecraft
+ruby examples/stagecraft_debug_draw.rb
+</code></pre>
+<p>Both adapters consume the same <code>Box2DDebugLines</code> converter in
+<code>examples/support</code>, which turns debug callbacks into colored line-list
+vertices.</p>
+<h2 id="verification">Verification</h2>
+<p><code>bundle exec rake</code> builds the CMake extension, checks all generated FFI struct
+layouts, and runs the complete spec suite. Deterministic 100-body fixtures live
+under <code>spec/snapshots/100_boxes</code> for every supported native-gem target. Update
+the fixture for the current platform after an intentional solver change with:</p>
+<pre><code class="language-sh">bundle exec rake snapshots:update
+</code></pre>
+<p><code>bundle exec rake native:verify_package</code> additionally builds a platform gem,
+extracts its packaged library, and reruns the full suite against that exact
+artifact. Release CI performs this check for all five supported targets before
+uploading any gem.</p>
+<h2 id="ownership-and-destruction">Ownership and destruction</h2>
+<p><code>World</code> owns every native body, shape, chain, and joint. Ruby wrappers are
+non-owning ID values and do not use GC finalizers.</p>
+<p>Destroy resources explicitly:</p>
+<pre><code class="language-ruby">shape.destroy
+body.destroy
+joint.destroy
+world.destroy # destroys all remaining children
+</code></pre>
+<p>Access through a destroyed handle raises <code>Box2D::UseAfterDestroyError</code>. Ruby
+objects assigned as <code>user_data</code> are held in world-side registries; Ruby object
+pointers are never written to Box2D's native <code>void*</code> fields.</p>
+<h2 id="native-api">Native API</h2>
+<p>All 409 exported Box2D 3.1.0 functions are available under <code>Box2D::Native</code>.
+Structs, enums, and function signatures are generated from the vendored headers:</p>
+<pre><code class="language-ruby">version = Box2D::Native.b2GetVersion
+p [version[:major], version[:minor], version[:revision]]
+</code></pre>
+<p>Set <code>BOX2D_LIBRARY_PATH</code> to load a compatible external Box2D shared library
+instead of the bundled extension.</p>
+  </article>
+</main>
+<footer>
+  <a href="https://rubygems.org/gems/box2d-ruby">RubyGems</a>
+  <a href="https://github.com/ydah/box2d-ruby#readme">README</a>
+  <a href="https://github.com/ydah/box2d-ruby/issues">Issues</a>
+</footer>
+</body>
+</html>
