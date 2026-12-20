@@ -8,10 +8,10 @@
 // clang-format off
 // 
 // Shared library macros
-#if defined( _MSC_VER ) && defined( box2d_EXPORTS )
+#if defined( _WIN32 ) && defined( box2d_EXPORTS )
 	// build the Windows DLL
 	#define BOX2D_EXPORT __declspec( dllexport )
-#elif defined( _MSC_VER ) && defined( BOX2D_DLL )
+#elif defined( _WIN32 ) && defined( BOX2D_DLL )
 	// using the Windows DLL
 	#define BOX2D_EXPORT __declspec( dllimport )
 #elif defined( box2d_EXPORTS )
