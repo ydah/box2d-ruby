@@ -52,7 +52,7 @@ jobs:
           if (-not (Test-Path $libclang)) { throw "libclang not found: $libclang" }
           "LIBCLANG=$libclang" >> $env:GITHUB_ENV
       - run: bundle exec rake bindings:check native:verify_package
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: box2d-ruby-${{ matrix.name }}
           path: pkg/*.gem
