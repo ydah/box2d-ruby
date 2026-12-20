@@ -42,12 +42,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libclang-18-dev
           echo "LIBCLANG=/usr/lib/llvm-18/lib/libclang.so" >> "$GITHUB_ENV"
-      - name: Use Ninja for the vendored CMake build (Windows)
+      - name: Configure the native toolchain (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           "CMAKE_GENERATOR=Ninja" >> $env:GITHUB_ENV
           "CC=gcc" >> $env:GITHUB_ENV
+          $libclang = Join-Path $env:ProgramFiles 'LLVM/bin/libclang.dll'
+          if (-not (Test-Path $libclang)) { throw "libclang not found: $libclang" }
+          "LIBCLANG=$libclang" >> $env:GITHUB_ENV
       - run: bundle exec rake bindings:check native:verify_package
       - uses: actions/upload-artifact@v6
         with:

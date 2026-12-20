@@ -249,8 +249,8 @@ module Box2DBindings
 
     def render_layout_hash
       lines = @structs.map do |struct|
-        offsets = struct.fields.to_h { |field| [field.name.to_sym, field.offset] }
-        "#{struct.ruby_name.inspect} => {size: #{struct.size}, alignment: #{struct.alignment}, offsets: #{offsets.inspect}}"
+        offsets = struct.fields.map { |field| "#{field.name}: #{field.offset}" }.join(", ")
+        "#{struct.ruby_name.inspect} => {size: #{struct.size}, alignment: #{struct.alignment}, offsets: {#{offsets}}}"
       end
       "{\n      #{lines.join(",\n      ")}\n    }"
     end

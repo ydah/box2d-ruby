@@ -58,7 +58,7 @@ namespace :bindings do
     sh RbConfig.ruby, "generator/generate.rb", "--check"
 
     Dir.mktmpdir("box2d-layouts") do |directory|
-      executable = File.join(directory, "layout_probe")
+      executable = File.join(directory, "layout_probe#{RbConfig::CONFIG.fetch("EXEEXT")}")
       sh(
         ENV.fetch("CC", RbConfig::CONFIG.fetch("CC", "cc")),
         "-std=c17",
