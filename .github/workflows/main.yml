@@ -53,4 +53,16 @@ jobs:
         with:
           ruby-version: ${{ matrix.ruby }}
           bundler-cache: true
+      - name: Install libclang (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libclang-18-dev
+          echo "LIBCLANG=/usr/lib/llvm-18/lib/libclang.so" >> "$GITHUB_ENV"
+      - name: Use Ninja for the vendored CMake build (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          "CMAKE_GENERATOR=Ninja" >> $env:GITHUB_ENV
+          "CC=gcc" >> $env:GITHUB_ENV
       - run: ${{ matrix.command }}
