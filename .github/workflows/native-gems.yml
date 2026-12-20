@@ -48,6 +48,9 @@ jobs:
         run: |
           "CMAKE_GENERATOR=Ninja" >> $env:GITHUB_ENV
           "CC=gcc" >> $env:GITHUB_ENV
+          # LLVM 22 fixes a crash when unloading libclang on Windows.
+          choco upgrade llvm --version=22.1.8 --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $libclang = Join-Path $env:ProgramFiles 'LLVM/bin/libclang.dll'
           if (-not (Test-Path $libclang)) { throw "libclang not found: $libclang" }
           "LIBCLANG=$libclang" >> $env:GITHUB_ENV
